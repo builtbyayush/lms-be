@@ -12,7 +12,13 @@ import {
   Min,
   Max,
   ValidateIf,
+  IsArray,
+  ArrayMinSize,
 } from "class-validator";
+import {
+  CONVERSION_PRODUCT_PLANS,
+  MARKETPLACE_PLATFORMS,
+} from "../../common/conversion-options";
 import { ApiPropertyOptional } from "@nestjs/swagger";
 
 /**
@@ -163,11 +169,41 @@ export class UpdateLeadDto {
   salesAmount?: number | null;
 
   @ApiPropertyOptional({
+    example: 200,
+    description: "Amount collected so far (0 through salesAmount)",
+  })
+  @IsNumber()
+  @Min(0)
+  @IsOptional()
+  amountPaid?: number | null;
+
+  @ApiPropertyOptional({
     example: false,
     description: "Whether payment information has been shared with the lead",
   })
   @IsBoolean()
   @IsOptional()
   paymentInfoShared?: boolean;
+
+  @ApiPropertyOptional({
+    example: "STANDARD",
+    enum: CONVERSION_PRODUCT_PLANS,
+    description: "Product / plan for After Sales (required when converted is true)",
+  })
+  @IsEnum(CONVERSION_PRODUCT_PLANS)
+  @IsOptional()
+  conversionProductPlan?: (typeof CONVERSION_PRODUCT_PLANS)[number];
+
+  @ApiPropertyOptional({
+    example: ["amazon", "flipkart"],
+    enum: MARKETPLACE_PLATFORMS,
+    isArray: true,
+    description: "Marketplace platforms for After Sales access",
+  })
+  @IsArray()
+  @IsEnum(MARKETPLACE_PLATFORMS, { each: true })
+  @ArrayMinSize(1)
+  @IsOptional()
+  marketplacePlatforms?: (typeof MARKETPLACE_PLATFORMS)[number][];
 }
 

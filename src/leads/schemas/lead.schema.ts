@@ -1,5 +1,9 @@
 import { Prop, Schema, SchemaFactory } from "@nestjs/mongoose";
 import { Document, Types } from "mongoose";
+import {
+  CONVERSION_PRODUCT_PLANS,
+  MARKETPLACE_PLATFORMS,
+} from "../../common/conversion-options";
 
 export type LeadDocument = Lead & Document;
 
@@ -66,12 +70,47 @@ export class Lead {
   @Prop({ required: false })
   gstCustomer?: boolean; // deprecated, use gstStatus
 
-  @Prop({ required: false })
+  @Prop({ type: Number, required: false })
   salesAmount?: number | null;
+
+  /** Cash collected so far. Independent of salesAmount (installments). */
+  @Prop({ type: Number, required: false, min: 0 })
+  amountPaid?: number | null;
 
   /** Whether payment-related information has been shared with the lead */
   @Prop({ default: false })
   paymentInfoShared?: boolean;
+
+  /** Product / plan selected at conversion (synced to After Sales). */
+  @Prop({
+    type: String,
+    required: false,
+    enum: CONVERSION_PRODUCT_PLANS,
+  })
+  conversionProductPlan?: (typeof CONVERSION_PRODUCT_PLANS)[number];
+
+  /** Marketplace platforms the client needs on After Sales (Amazon, Flipkart, Meesho). */
+  @Prop({
+    type: [String],
+    enum: MARKETPLACE_PLATFORMS,
+    default: undefined,
+  })
+  marketplacePlatforms?: (typeof MARKETPLACE_PLATFORMS)[number][];
+
+  @Prop({
+    required: false,
+    enum: ["pending", "synced", "failed", "skipped"],
+  })
+  afterSalesSyncStatus?: "pending" | "synced" | "failed" | "skipped";
+
+  @Prop({ required: false })
+  afterSalesSyncError?: string;
+
+  @Prop({ required: false })
+  afterSalesLastSyncAt?: Date;
+
+  @Prop({ required: false })
+  afterSalesIdempotencyKey?: string;
 
   createdAt?: Date;
   updatedAt?: Date;

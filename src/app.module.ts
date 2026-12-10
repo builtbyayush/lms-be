@@ -13,6 +13,7 @@ import { LeadsModule } from "./leads/leads.module";
 import { LeadInteractionsModule } from "./lead-interactions/lead-interactions.module";
 import { SalesModule } from "./sales/sales.module";
 import { DashboardModule } from "./dashboard/dashboard.module";
+import { PlanPricesModule } from "./plan-prices/plan-prices.module";
 
 import databaseConfig from "./config/database.config";
 import jwtConfig from "./config/jwt.config";
@@ -45,6 +46,7 @@ import appConfig from "./config/app.config";
     LeadInteractionsModule,
     SalesModule,
     DashboardModule,
+    PlanPricesModule,
   ],
   providers: [
     {

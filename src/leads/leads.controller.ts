@@ -26,6 +26,10 @@ import { UpdateLeadDto } from "./dto/update-lead.dto";
 import { BulkDeleteLeadsDto } from "./dto/bulk-delete-leads.dto";
 import { LeadResponseDto } from "./dto/lead-response.dto";
 import { JwtAuthGuard } from "../common/guards/jwt-auth.guard";
+import { RolesGuard } from "../common/guards/roles.guard";
+import { Roles } from "../common/decorators/roles.decorator";
+import { PlanPricesService } from "../plan-prices/plan-prices.service";
+import { UpdatePlanPricesDto } from "../plan-prices/dto/update-plan-prices.dto";
 import { CurrentUser } from "../common/decorators/current-user.decorator";
 import { ParseMongoIdPipe } from "../common/pipes/parse-mongo-id.pipe";
 import { getFilterQuery } from "../common/utils/build-filter";
@@ -33,6 +37,10 @@ import {
   serializeLeadForClient,
   serializeLeadsForClient,
 } from "./serialize-lead.util";
+import {
+  MARKETPLACE_PLATFORMS,
+  MARKETPLACE_PLATFORM_LABELS,
+} from "../common/conversion-options";
 
 /** Last 10 digits for comparing mobile across formatting differences */
 function mobileKey(mobile: string | undefined): string {
@@ -45,7 +53,10 @@ function mobileKey(mobile: string | undefined): string {
 @ApiBearerAuth("bearer")
 @UseGuards(JwtAuthGuard)
 export class LeadsController {
-  constructor(private readonly leadsService: LeadsService) {}
+  constructor(
+    private readonly leadsService: LeadsService,
+    private readonly planPricesService: PlanPricesService,
+  ) {}
 
   @Get()
   @ApiOperation({
@@ -293,6 +304,31 @@ export class LeadsController {
     return out;
   }
 
+  @Get("conversion-options")
+  @ApiOperation({
+    summary: "Product/plan and marketplace options for lead conversion",
+  })
+  @ApiResponse({ status: 200, description: "Configurable conversion choices" })
+  async getConversionOptions() {
+    const productPlans = await this.planPricesService.listOptions();
+    return {
+      productPlans,
+      marketplacePlatforms: MARKETPLACE_PLATFORMS.map((id) => ({
+        id,
+        label: MARKETPLACE_PLATFORM_LABELS[id],
+      })),
+    };
+  }
+
+  @Patch("plan-prices")
+  @UseGuards(RolesGuard)
+  @Roles("ADMIN")
+  @ApiOperation({ summary: "Set current prices for conversion plans (admin)" })
+  @ApiBody({ type: UpdatePlanPricesDto })
+  updatePlanPrices(@Body() dto: UpdatePlanPricesDto) {
+    return this.planPricesService.upsertMany(dto.prices);
+  }
+
   @Get(":id")
   @ApiOperation({ summary: "Get lead by ID" })
   @ApiParam({
@@ -323,6 +359,36 @@ export class LeadsController {
       if (String(ownerId) !== String(user?.id)) {
         throw new ForbiddenException("You do not have access to this lead");
       }
+    }
+    const out = serializeLeadForClient(lead) as Record<string, unknown>;
+    out.contactAttemptLoggedToday =
+      await this.leadsService.hasUserLoggedContactAttemptToday(id, user.id);
+    return out;
+  }
+
+  @Post(":id/retry-after-sales-sync")
+  @ApiOperation({
+    summary: "Retry After Sales webhook for a converted lead",
+  })
+  @ApiParam({ name: "id", description: "Lead ID (MongoDB ObjectId)" })
+  @ApiResponse({ status: 200, type: LeadResponseDto })
+  async retryAfterSalesSync(
+    @Param("id", ParseMongoIdPipe) id: string,
+    @CurrentUser() user: { id: string; role: string },
+  ) {
+    const existing = await this.leadsService.findOne(id);
+    if (!existing) {
+      throw new NotFoundException("Lead not found");
+    }
+    if (user.role !== "ADMIN") {
+      const ownerId = (existing as any).createdBy?.toString?.();
+      if (String(ownerId) !== String(user?.id)) {
+        throw new ForbiddenException("You do not have access to this lead");
+      }
+    }
+    const lead = await this.leadsService.retryAfterSalesSync(id);
+    if (!lead) {
+      throw new NotFoundException("Lead not found");
     }
     const out = serializeLeadForClient(lead) as Record<string, unknown>;
     out.contactAttemptLoggedToday =

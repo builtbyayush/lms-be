@@ -24,6 +24,16 @@ function toIdString(v: unknown): string {
   return String(v);
 }
 
+/** Remaining balance. Missing amountPaid on older rows is treated as fully paid. */
+export function pendingBalance(saleAmount: unknown, amountPaid: unknown): number {
+  const sale = Number(saleAmount ?? 0);
+  if (!Number.isFinite(sale) || sale <= 0) return 0;
+  if (amountPaid == null || amountPaid === "") return 0;
+  const paid = Number(amountPaid);
+  if (!Number.isFinite(paid)) return 0;
+  return Math.max(0, sale - paid);
+}
+
 function dateToIsoOrNull(d: unknown): string | null {
   if (d == null) return null;
   if (d instanceof Date) {
@@ -86,7 +96,16 @@ export function serializeLeadForClient(lead: LeadDocument | null): Record<
     gstStatus: o.gstStatus ?? "NO",
     gstCustomer: o.gstCustomer,
     salesAmount: o.salesAmount ?? null,
+    amountPaid: o.amountPaid ?? null,
+    pendingAmount: pendingBalance(o.salesAmount, o.amountPaid),
     paymentInfoShared: Boolean(o.paymentInfoShared),
+    conversionProductPlan: o.conversionProductPlan ?? null,
+    marketplacePlatforms: Array.isArray(o.marketplacePlatforms)
+      ? o.marketplacePlatforms
+      : [],
+    afterSalesSyncStatus: o.afterSalesSyncStatus ?? null,
+    afterSalesSyncError: o.afterSalesSyncError ?? null,
+    afterSalesLastSyncAt: dateToIsoOrNull(o.afterSalesLastSyncAt),
     createdBy: o.createdBy != null ? toIdString(o.createdBy) : undefined,
     createdAt: dateToIsoOrNull(o.createdAt) ?? undefined,
     updatedAt: dateToIsoOrNull(o.updatedAt) ?? undefined,

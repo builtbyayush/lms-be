@@ -18,6 +18,13 @@ import {
   LeadContactAttemptDocument,
 } from "./schemas/lead-contact-attempt.schema";
 import { contactAttemptDayKey } from "./contact-attempt-day.util";
+import { AfterSalesWebhookService } from "../after-sales/after-sales-webhook.service";
+import { buildConvertedPayloadFromLead } from "../after-sales/after-sales-payload.util";
+import {
+  CONVERSION_PRODUCT_PLANS,
+  MARKETPLACE_PLATFORMS,
+  MarketplacePlatform,
+} from "../common/conversion-options";
 
 /** Normalize mobile to last 10 digits for duplicate check (handles +91, 91, 0 prefix etc) */
 function normalizeMobile(mobile: string): string {
@@ -56,6 +63,7 @@ export class LeadsService {
     @InjectModel(LeadContactAttempt.name)
     private contactAttemptModel: Model<LeadContactAttemptDocument>,
     @InjectModel(User.name) private userModel: Model<UserDocument>,
+    private afterSalesWebhookService: AfterSalesWebhookService,
   ) {}
 
   private otherOwnerDuplicateMessage(ownerName?: string): string {
@@ -133,7 +141,7 @@ export class LeadsService {
     if (createLeadDto.influencerId) {
       payload.influencerId = new Types.ObjectId(createLeadDto.influencerId);
     }
-    ["name", "state", "city", "address", "pincode", "email", "sourceCode", "callStatus", "rating", "notes", "converted", "gstStatus", "salesAmount", "paymentInfoShared"].forEach(
+    ["name", "state", "city", "address", "pincode", "email", "sourceCode", "callStatus", "rating", "notes", "converted", "gstStatus", "salesAmount", "paymentInfoShared", "conversionProductPlan", "marketplacePlatforms"].forEach(
       (key) => {
         const v = (createLeadDto as any)[key];
         if (v !== undefined && v !== null) payload[key] = v;
@@ -141,8 +149,27 @@ export class LeadsService {
     );
     if ((createLeadDto as any).converted === true) {
       payload.conversionDate = new Date();
+      const plan = (createLeadDto as { conversionProductPlan?: string })
+        .conversionProductPlan;
+      const platforms =
+        (createLeadDto as { marketplacePlatforms?: string[] })
+          .marketplacePlatforms ?? [];
+      if (!plan) {
+        throw new BadRequestException(
+          "Select a product / plan when marking the lead as converted.",
+        );
+      }
+      if (!platforms.length) {
+        throw new BadRequestException(
+          "Select at least one marketplace platform (Amazon, Flipkart, or Meesho).",
+        );
+      }
     }
-    return this.leadModel.create(payload);
+    const created = await this.leadModel.create(payload);
+    if ((createLeadDto as { converted?: boolean }).converted === true) {
+      return this.pushAfterSalesConversion(created);
+    }
+    return created;
   }
 
   async update(
@@ -171,7 +198,48 @@ export class LeadsService {
       salesAmount,
       mobile,
       paymentInfoShared,
+      conversionProductPlan,
+      marketplacePlatforms,
+      amountPaid,
     } = updateLeadDto;
+
+    const effectiveConverted =
+      converted !== undefined ? converted : existing.converted === true;
+    if (effectiveConverted) {
+      const plan =
+        conversionProductPlan ??
+        (existing as LeadDocument).conversionProductPlan;
+      const platforms =
+        marketplacePlatforms ??
+        (existing as LeadDocument).marketplacePlatforms ??
+        [];
+      if (!plan || !CONVERSION_PRODUCT_PLANS.includes(plan as (typeof CONVERSION_PRODUCT_PLANS)[number])) {
+        throw new BadRequestException(
+          "Select a product / plan when marking the lead as converted.",
+        );
+      }
+      if (!platforms.length) {
+        throw new BadRequestException(
+          "Select at least one marketplace platform (Amazon, Flipkart, or Meesho).",
+        );
+      }
+      const nextSale =
+        salesAmount !== undefined
+          ? Number(salesAmount ?? 0)
+          : Number((existing as { salesAmount?: number }).salesAmount ?? 0);
+      const storedPaid = (existing as { amountPaid?: number | null }).amountPaid;
+      const nextPaid =
+        amountPaid !== undefined
+          ? Number(amountPaid ?? 0)
+          : storedPaid == null
+            ? nextSale
+            : Number(storedPaid);
+      if (!Number.isFinite(nextPaid) || nextPaid < 0 || nextPaid > nextSale) {
+        throw new BadRequestException(
+          "Amount paid must be between 0 and the sale amount.",
+        );
+      }
+    }
 
     if (mobile !== undefined) update.mobile = mobile;
     if (influencerId) update.influencerId = new Types.ObjectId(influencerId);
@@ -199,24 +267,165 @@ export class LeadsService {
     }
     if (gstStatus !== undefined) update.gstStatus = gstStatus;
     if (salesAmount !== undefined) update.salesAmount = salesAmount;
+    if (amountPaid !== undefined) update.amountPaid = amountPaid;
     if (paymentInfoShared !== undefined) update.paymentInfoShared = paymentInfoShared;
+    if (conversionProductPlan !== undefined) {
+      update.conversionProductPlan = conversionProductPlan;
+    }
+    if (marketplacePlatforms !== undefined) {
+      update.marketplacePlatforms = marketplacePlatforms;
+    }
 
     const mongoUpdate: Record<string, unknown> = {};
     if (Object.keys(update).length) mongoUpdate.$set = update;
-    if (converted === false) mongoUpdate.$unset = { conversionDate: 1 };
+    if (converted === false) {
+      mongoUpdate.$unset = {
+        conversionDate: 1,
+        conversionProductPlan: 1,
+        marketplacePlatforms: 1,
+        amountPaid: 1,
+        afterSalesSyncStatus: 1,
+        afterSalesSyncError: 1,
+        afterSalesLastSyncAt: 1,
+        afterSalesIdempotencyKey: 1,
+      };
+    }
 
     if (!Object.keys(mongoUpdate).length) {
       return existing;
     }
 
-    const updated = await this.leadModel
+    let updated = await this.leadModel
       .findByIdAndUpdate(id, mongoUpdate, { new: true })
       .exec();
 
     if (updated) {
       await this.syncLinkedSaleAfterLeadUpdate(id, updateLeadDto);
+      if (converted === false) {
+        await this.afterSalesWebhookService.emitRolledBack(id);
+      } else if (converted === true && existing.converted !== true) {
+        const syncedLead = await this.pushAfterSalesConversion(updated);
+        if (syncedLead) updated = syncedLead as typeof updated;
+      } else if (
+        updated.converted &&
+        (amountPaid !== undefined || salesAmount !== undefined)
+      ) {
+        const syncedLead = await this.pushAfterSalesConversion(updated);
+        if (syncedLead) updated = syncedLead as typeof updated;
+      }
     }
     return updated;
+  }
+
+  async retryAfterSalesSync(leadId: string): Promise<LeadDocument | null> {
+    const lead = await this.leadModel.findById(leadId).exec();
+    if (!lead) return null;
+    if (!lead.converted) {
+      throw new BadRequestException("Lead is not converted");
+    }
+    if (!lead.conversionProductPlan || !lead.marketplacePlatforms?.length) {
+      throw new BadRequestException(
+        "Conversion product/plan and platforms must be set before syncing to After Sales.",
+      );
+    }
+    return this.pushAfterSalesConversion(lead);
+  }
+
+  private async pushAfterSalesConversion(
+    lead: LeadDocument,
+  ): Promise<LeadDocument> {
+    const oid = (lead as { _id?: unknown })._id;
+    const leadId = String(oid ?? "");
+    const sale = oid
+      ? await this.saleModel.findOne({ leadId: oid }).exec()
+      : null;
+    const saleDate =
+      (lead as { conversionDate?: Date }).conversionDate ??
+      (sale as { saleDate?: Date } | null)?.saleDate ??
+      new Date();
+    const platforms = (lead.marketplacePlatforms ?? []).filter((p) =>
+      (MARKETPLACE_PLATFORMS as readonly string[]).includes(p),
+    ) as MarketplacePlatform[];
+
+    const payload = buildConvertedPayloadFromLead({
+      lmsLeadId: leadId,
+      lmsSaleId: sale ? String((sale as { _id?: unknown })._id ?? "") : undefined,
+      conversionDate: (lead as { conversionDate?: Date }).conversionDate,
+      name: (lead as { name?: string }).name,
+      mobile: (lead as { mobile?: string }).mobile,
+      email: (lead as { email?: string }).email,
+      state: (lead as { state?: string }).state,
+      city: (lead as { city?: string }).city,
+      address: (lead as { address?: string }).address,
+      pincode: (lead as { pincode?: string }).pincode,
+      gstStatus: (lead as { gstStatus?: string }).gstStatus,
+      saleAmount: Number(
+        (sale as { saleAmount?: number } | null)?.saleAmount ??
+          (lead as { salesAmount?: number }).salesAmount ??
+          0,
+      ),
+      amountPaid:
+        (lead as { amountPaid?: number | null }).amountPaid ??
+        (sale as { amountPaid?: number | null } | null)?.amountPaid,
+      saleDate,
+      salesExecutiveId: (lead as { createdBy?: unknown }).createdBy
+        ? String((lead as { createdBy: unknown }).createdBy)
+        : undefined,
+      influencerId: (lead as { influencerId?: unknown }).influencerId
+        ? String((lead as { influencerId: unknown }).influencerId)
+        : "",
+      sourceCode: (lead as { sourceCode?: string }).sourceCode,
+      productPlan: lead.conversionProductPlan,
+      platforms,
+    });
+
+    await this.leadModel
+      .updateOne(
+        { _id: oid },
+        {
+          $set: {
+            afterSalesSyncStatus: "pending",
+            afterSalesIdempotencyKey: payload.idempotencyKey,
+          },
+          $unset: { afterSalesSyncError: 1 },
+        },
+      )
+      .exec();
+
+    const result = await this.afterSalesWebhookService.emitConverted(payload);
+    const now = new Date();
+    let afterSalesSyncStatus: "synced" | "failed" | "skipped" = "failed";
+    let afterSalesSyncError: string | undefined;
+
+    if ("skipped" in result && result.skipped) {
+      afterSalesSyncStatus = "skipped";
+      afterSalesSyncError = result.reason;
+    } else if (result.ok) {
+      afterSalesSyncStatus = "synced";
+      afterSalesSyncError = undefined;
+    } else {
+      afterSalesSyncStatus = "failed";
+      afterSalesSyncError = "error" in result ? result.error : "Sync failed";
+    }
+
+    const syncUpdate: Record<string, unknown> = {
+      $set: {
+        afterSalesSyncStatus,
+        afterSalesLastSyncAt: now,
+        afterSalesIdempotencyKey: payload.idempotencyKey,
+      },
+    };
+    if (afterSalesSyncError) {
+      (syncUpdate.$set as Record<string, unknown>).afterSalesSyncError =
+        afterSalesSyncError;
+    } else {
+      syncUpdate.$unset = { afterSalesSyncError: 1 };
+    }
+
+    const synced = await this.leadModel
+      .findByIdAndUpdate(leadId, syncUpdate, { new: true })
+      .exec();
+    return (synced ?? lead) as LeadDocument;
   }
 
   /**
@@ -241,6 +450,10 @@ export class LeadsService {
     if (dto.salesAmount !== undefined) {
       saleUpdate.saleAmount =
         dto.salesAmount == null ? 0 : Number(dto.salesAmount);
+    }
+    if (dto.amountPaid !== undefined) {
+      saleUpdate.amountPaid =
+        dto.amountPaid == null ? 0 : Number(dto.amountPaid);
     }
     if (dto.gstStatus !== undefined) {
       saleUpdate.gstStatus = dto.gstStatus;

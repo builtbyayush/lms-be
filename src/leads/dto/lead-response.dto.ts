@@ -105,10 +105,47 @@ export class LeadResponseDto {
   salesAmount?: number | null;
 
   @ApiPropertyOptional({
+    example: 200,
+    description: "Amount collected so far on a converted lead",
+  })
+  amountPaid?: number | null;
+
+  @ApiPropertyOptional({
+    example: 7300,
+    description: "Remaining balance: max(0, salesAmount - amountPaid)",
+  })
+  pendingAmount?: number;
+
+  @ApiPropertyOptional({
     example: false,
     description: "Whether payment information has been shared with the lead",
   })
   paymentInfoShared?: boolean;
+
+  @ApiPropertyOptional({ example: "STANDARD", description: "Conversion product / plan" })
+  conversionProductPlan?: string;
+
+  @ApiPropertyOptional({
+    example: ["amazon", "meesho"],
+    description: "Selected marketplace platforms",
+    isArray: true,
+  })
+  marketplacePlatforms?: string[];
+
+  @ApiPropertyOptional({
+    example: "synced",
+    enum: ["pending", "synced", "failed", "skipped"],
+    description: "After Sales webhook sync status",
+  })
+  afterSalesSyncStatus?: "pending" | "synced" | "failed" | "skipped";
+
+  @ApiPropertyOptional({
+    description: "Last After Sales sync error (if failed)",
+  })
+  afterSalesSyncError?: string;
+
+  @ApiPropertyOptional({ description: "Last After Sales sync attempt" })
+  afterSalesLastSyncAt?: Date;
 
   @ApiProperty({
     example: "2026-01-22T16:07:52.623Z",

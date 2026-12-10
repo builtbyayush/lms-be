@@ -20,6 +20,10 @@ export class Sale {
   @Prop({ required: true })
   saleAmount: number;
 
+  /** Collected amount; may be less than saleAmount until the balance is paid. */
+  @Prop({ required: false, min: 0, default: 0 })
+  amountPaid?: number;
+
   @Prop({ required: false, enum: ["APPLIED", "APPLIED_THROUGH_US", "YES", "NO"] })
   gstStatus?: "APPLIED" | "APPLIED_THROUGH_US" | "YES" | "NO";
 

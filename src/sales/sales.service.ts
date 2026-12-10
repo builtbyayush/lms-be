@@ -12,7 +12,6 @@ import { Types } from "mongoose";
 import { LeadsService } from "../leads/leads.service";
 import { LeadInteractionsService } from "../lead-interactions/lead-interactions.service";
 import { buildFilter } from "../common/utils/build-filter";
-
 /** Allowlist of filterable keys for sales. Add a key here to allow filtering by that field. */
 export const SALE_FILTER_ALLOWLIST: Record<
   string,
@@ -77,6 +76,14 @@ export class SalesService {
       await latestInteraction.save();
     }
 
+    const paid =
+      convertLeadDto.amountPaid == null ? 0 : Number(convertLeadDto.amountPaid);
+    if (paid < 0 || paid > Number(convertLeadDto.saleAmount)) {
+      throw new BadRequestException(
+        "Amount paid must be between 0 and the sale amount.",
+      );
+    }
+
     if (!lead.influencerId || !lead.sourceCode) {
       throw new BadRequestException(
         "Lead must have influencer and source code set before conversion",
@@ -90,6 +97,10 @@ export class SalesService {
       influencerId: lead.influencerId,
       sourceCode: lead.sourceCode,
       saleAmount: convertLeadDto.saleAmount,
+      amountPaid:
+        convertLeadDto.amountPaid == null
+          ? 0
+          : Number(convertLeadDto.amountPaid),
       gstStatus: convertLeadDto.gstStatus,
       saleDate: new Date(convertLeadDto.saleDate),
     });
@@ -102,6 +113,20 @@ export class SalesService {
       convertLeadDto.saleAmount,
       conversionAt,
     );
+
+    await this.leadsService.update(convertLeadDto.leadId, {
+      conversionProductPlan: convertLeadDto.conversionProductPlan,
+      marketplacePlatforms: convertLeadDto.marketplacePlatforms,
+      gstStatus: convertLeadDto.gstStatus,
+      salesAmount: convertLeadDto.saleAmount,
+      amountPaid: paid,
+      converted: true,
+    } as import("../leads/dto/update-lead.dto").UpdateLeadDto);
+
+    const refreshedWithSync = await this.leadsService.retryAfterSalesSync(
+      convertLeadDto.leadId,
+    );
+    void refreshedWithSync;
 
     return sale;
   }
