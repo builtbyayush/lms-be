@@ -60,6 +60,16 @@ export class LeadResponseDto {
   notes?: string;
 
   @ApiPropertyOptional({
+    description: "Append-only follow-up notes with timestamps",
+    isArray: true,
+  })
+  notesHistory?: {
+    text: string;
+    createdAt: string | null;
+    createdBy: string | null;
+  }[];
+
+  @ApiPropertyOptional({
     example: "2026-02-01T10:00:00Z",
     description: "Follow-up date",
   })
@@ -122,7 +132,10 @@ export class LeadResponseDto {
   })
   paymentInfoShared?: boolean;
 
-  @ApiPropertyOptional({ example: "STANDARD", description: "Conversion product / plan" })
+  @ApiPropertyOptional({
+    example: "STANDARD",
+    description: "Conversion product / plan",
+  })
   conversionProductPlan?: string;
 
   @ApiPropertyOptional({
@@ -131,6 +144,15 @@ export class LeadResponseDto {
     isArray: true,
   })
   marketplacePlatforms?: string[];
+
+  @ApiPropertyOptional({ example: "single", enum: ["single", "all"] })
+  platformScope?: "single" | "all" | null;
+
+  @ApiPropertyOptional({ example: "29ABCDE1234F1Z5" })
+  gstin?: string;
+
+  @ApiPropertyOptional({ example: "Acme Traders" })
+  companyName?: string;
 
   @ApiPropertyOptional({
     example: "synced",

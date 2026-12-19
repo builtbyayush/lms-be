@@ -38,4 +38,17 @@ export class AuthService {
       },
     };
   }
+
+  async me(id: string) {
+    const user = await this.usersService.findOne(id);
+    if (!user || !user.isActive) {
+      throw new UnauthorizedException();
+    }
+    return {
+      id: user._id.toString(),
+      name: user.name,
+      email: user.email,
+      role: user.role,
+    };
+  }
 }

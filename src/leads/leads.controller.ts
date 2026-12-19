@@ -511,7 +511,7 @@ export class LeadsController {
       contactAttempts?: number;
     };
     void _drop;
-    const lead = await this.leadsService.update(id, safeUpdate);
+    const lead = await this.leadsService.update(id, safeUpdate, user.id);
     if (!lead) return null;
     const out = serializeLeadForClient(lead) as Record<string, unknown>;
     out.contactAttemptLoggedToday =

@@ -18,6 +18,7 @@ import {
 import {
   CONVERSION_PRODUCT_PLANS,
   MARKETPLACE_PLATFORMS,
+  PLATFORM_SCOPES,
 } from "../../common/conversion-options";
 import { ApiPropertyOptional } from "@nestjs/swagger";
 
@@ -102,11 +103,17 @@ export class UpdateLeadDto {
   })
   @IsEnum(["CONNECTED", "NOT_CONNECTED", "BUSY", "WRONG", "WRONG_NUMBER"])
   @IsOptional()
-  callStatus?: "CONNECTED" | "NOT_CONNECTED" | "BUSY" | "WRONG" | "WRONG_NUMBER";
+  callStatus?:
+    | "CONNECTED"
+    | "NOT_CONNECTED"
+    | "BUSY"
+    | "WRONG"
+    | "WRONG_NUMBER";
 
   @ApiPropertyOptional({
     example: 4,
-    description: "Rating from 1 to 5 (required when callStatus is set and not WRONG_NUMBER)",
+    description:
+      "Rating from 1 to 5 (required when callStatus is set and not WRONG_NUMBER)",
     minimum: 1,
     maximum: 5,
   })
@@ -188,7 +195,8 @@ export class UpdateLeadDto {
   @ApiPropertyOptional({
     example: "STANDARD",
     enum: CONVERSION_PRODUCT_PLANS,
-    description: "Product / plan for After Sales (required when converted is true)",
+    description:
+      "Product / plan for After Sales (required when converted is true)",
   })
   @IsEnum(CONVERSION_PRODUCT_PLANS)
   @IsOptional()
@@ -205,5 +213,23 @@ export class UpdateLeadDto {
   @ArrayMinSize(1)
   @IsOptional()
   marketplacePlatforms?: (typeof MARKETPLACE_PLATFORMS)[number][];
-}
 
+  @ApiPropertyOptional({
+    example: "all",
+    enum: PLATFORM_SCOPES,
+    description: "single = one marketplace; all = every marketplace",
+  })
+  @IsEnum(PLATFORM_SCOPES)
+  @IsOptional()
+  platformScope?: (typeof PLATFORM_SCOPES)[number];
+
+  @ApiPropertyOptional({ example: "29ABCDE1234F1Z5" })
+  @IsString()
+  @IsOptional()
+  gstin?: string;
+
+  @ApiPropertyOptional({ example: "Acme Traders" })
+  @IsString()
+  @IsOptional()
+  companyName?: string;
+}

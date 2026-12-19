@@ -16,6 +16,8 @@ export type AfterSalesConvertedPayload = {
   address?: string;
   pincode?: string;
   gstStatus?: string;
+  gstin?: string;
+  companyName?: string;
   /** GST rate % when applicable (e.g. 18 for registered GST). */
   gstRate?: number;
   saleAmount?: number;
@@ -27,6 +29,7 @@ export type AfterSalesConvertedPayload = {
   productPlan?: string;
   platforms?: MarketplacePlatform[];
   tracks?: MarketplacePlatform[];
+  platformScope?: "single" | "all";
 };
 
 export function gstRateForStatus(gstStatus?: string): number | undefined {
@@ -64,6 +67,9 @@ export function buildConvertedPayloadFromLead(input: {
   address?: string;
   pincode?: string;
   gstStatus?: GstStatus | string;
+  gstin?: string;
+  companyName?: string;
+  platformScope?: string;
   saleAmount?: number;
   amountPaid?: number;
   saleDate?: Date | string;
@@ -94,6 +100,8 @@ export function buildConvertedPayloadFromLead(input: {
     address: input.address,
     pincode: input.pincode,
     gstStatus: input.gstStatus,
+    gstin: input.gstin,
+    companyName: input.companyName,
     gstRate: gstRateForStatus(input.gstStatus),
     saleAmount,
     amountPaid,
@@ -104,5 +112,13 @@ export function buildConvertedPayloadFromLead(input: {
     productPlan: input.productPlan,
     platforms,
     tracks: platformsToTracks(platforms),
+    platformScope:
+      input.platformScope === "all" || input.platformScope === "single"
+        ? input.platformScope
+        : platforms.length === 3
+          ? "all"
+          : platforms.length === 1
+            ? "single"
+            : undefined,
   };
 }

@@ -3,7 +3,9 @@ import { Document, Types } from "mongoose";
 import {
   CONVERSION_PRODUCT_PLANS,
   MARKETPLACE_PLATFORMS,
+  PLATFORM_SCOPES,
 } from "../../common/conversion-options";
+import { LeadNoteEntry } from "../lead-notes.util";
 
 export type LeadDocument = Lead & Document;
 
@@ -30,6 +32,12 @@ export class Lead {
   @Prop({ required: false })
   email?: string;
 
+  @Prop({ required: false })
+  gstin?: string;
+
+  @Prop({ required: false })
+  companyName?: string;
+
   @Prop({ type: Types.ObjectId, ref: "Influencer", required: false })
   influencerId?: Types.ObjectId;
 
@@ -40,14 +48,35 @@ export class Lead {
   createdBy: Types.ObjectId;
 
   // Latest interaction snapshot (optional, can be set on create or updated when interaction is added)
-  @Prop({ required: false, enum: ["CONNECTED", "NOT_CONNECTED", "BUSY", "WRONG", "WRONG_NUMBER"] })
-  callStatus?: "CONNECTED" | "NOT_CONNECTED" | "BUSY" | "WRONG" | "WRONG_NUMBER";
+  @Prop({
+    required: false,
+    enum: ["CONNECTED", "NOT_CONNECTED", "BUSY", "WRONG", "WRONG_NUMBER"],
+  })
+  callStatus?:
+    | "CONNECTED"
+    | "NOT_CONNECTED"
+    | "BUSY"
+    | "WRONG"
+    | "WRONG_NUMBER";
 
   @Prop({ required: false, min: 1, max: 5 })
   rating?: number;
 
   @Prop({ required: false })
   notes?: string;
+
+  /** Append-only follow-up notes. `notes` stays the latest snapshot for lists. */
+  @Prop({
+    type: [
+      {
+        text: { type: String, required: true },
+        createdAt: { type: Date, required: true },
+        createdBy: { type: Types.ObjectId, ref: "User", required: false },
+      },
+    ],
+    default: undefined,
+  })
+  notesHistory?: LeadNoteEntry[];
 
   @Prop({ required: false })
   followUpDate?: Date;
@@ -64,7 +93,11 @@ export class Lead {
   conversionDate?: Date;
 
   /** GST status: YES | NO | APPLIED | APPLIED_THROUGH_US. Legacy gstCustomer (boolean) kept for backward compat. */
-  @Prop({ required: false, enum: ["YES", "NO", "APPLIED", "APPLIED_THROUGH_US"], default: "NO" })
+  @Prop({
+    required: false,
+    enum: ["YES", "NO", "APPLIED", "APPLIED_THROUGH_US"],
+    default: "NO",
+  })
   gstStatus?: "YES" | "NO" | "APPLIED" | "APPLIED_THROUGH_US";
 
   @Prop({ required: false })
@@ -96,6 +129,14 @@ export class Lead {
     default: undefined,
   })
   marketplacePlatforms?: (typeof MARKETPLACE_PLATFORMS)[number][];
+
+  /** single = one marketplace; all = Amazon + Flipkart + Meesho. */
+  @Prop({
+    type: String,
+    required: false,
+    enum: PLATFORM_SCOPES,
+  })
+  platformScope?: (typeof PLATFORM_SCOPES)[number];
 
   @Prop({
     required: false,

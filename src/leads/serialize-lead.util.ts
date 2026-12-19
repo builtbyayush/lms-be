@@ -1,5 +1,6 @@
 import { Types } from "mongoose";
 import { LeadDocument } from "./schemas/lead.schema";
+import { serializeNotesHistory } from "./lead-notes.util";
 
 function toIdString(v: unknown): string {
   if (v == null) return "";
@@ -25,7 +26,10 @@ function toIdString(v: unknown): string {
 }
 
 /** Remaining balance. Missing amountPaid on older rows is treated as fully paid. */
-export function pendingBalance(saleAmount: unknown, amountPaid: unknown): number {
+export function pendingBalance(
+  saleAmount: unknown,
+  amountPaid: unknown,
+): number {
   const sale = Number(saleAmount ?? 0);
   if (!Number.isFinite(sale) || sale <= 0) return 0;
   if (amountPaid == null || amountPaid === "") return 0;
@@ -56,10 +60,9 @@ function dateToIsoOrNull(d: unknown): string | null {
  * - `influencerId` / `createdBy` as strings (empty string if absent)
  * - dates as ISO strings or null
  */
-export function serializeLeadForClient(lead: LeadDocument | null): Record<
-  string,
-  unknown
-> | null {
+export function serializeLeadForClient(
+  lead: LeadDocument | null,
+): Record<string, unknown> | null {
   if (!lead) return null;
   const o = lead.toObject
     ? lead.toObject({ virtuals: true })
@@ -68,8 +71,7 @@ export function serializeLeadForClient(lead: LeadDocument | null): Record<
   const id = toIdString(o._id);
 
   const infl = o.influencerId;
-  const influencerId =
-    infl != null && infl !== "" ? toIdString(infl) : "";
+  const influencerId = infl != null && infl !== "" ? toIdString(infl) : "";
 
   return {
     id,
@@ -81,11 +83,18 @@ export function serializeLeadForClient(lead: LeadDocument | null): Record<
     address: o.address,
     pincode: o.pincode,
     email: o.email,
+    gstin: o.gstin ?? "",
+    companyName: o.companyName ?? "",
     influencerId,
     sourceCode: o.sourceCode ?? "",
     callStatus: o.callStatus ?? null,
     rating: o.rating ?? null,
     notes: o.notes ?? "",
+    notesHistory: serializeNotesHistory(
+      o.notesHistory,
+      o.notes,
+      o.updatedAt ?? o.createdAt,
+    ),
     followUpDate: dateToIsoOrNull(o.followUpDate),
     contactAttempts:
       typeof o.contactAttempts === "number" && o.contactAttempts >= 0
@@ -103,6 +112,7 @@ export function serializeLeadForClient(lead: LeadDocument | null): Record<
     marketplacePlatforms: Array.isArray(o.marketplacePlatforms)
       ? o.marketplacePlatforms
       : [],
+    platformScope: o.platformScope ?? null,
     afterSalesSyncStatus: o.afterSalesSyncStatus ?? null,
     afterSalesSyncError: o.afterSalesSyncError ?? null,
     afterSalesLastSyncAt: dateToIsoOrNull(o.afterSalesLastSyncAt),

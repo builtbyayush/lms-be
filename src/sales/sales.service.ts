@@ -12,6 +12,7 @@ import { Types } from "mongoose";
 import { LeadsService } from "../leads/leads.service";
 import { LeadInteractionsService } from "../lead-interactions/lead-interactions.service";
 import { buildFilter } from "../common/utils/build-filter";
+import { assertConversionDetails } from "../leads/conversion-details.util";
 /** Allowlist of filterable keys for sales. Add a key here to allow filtering by that field. */
 export const SALE_FILTER_ALLOWLIST: Record<
   string,
@@ -89,6 +90,21 @@ export class SalesService {
         "Lead must have influencer and source code set before conversion",
       );
     }
+
+    assertConversionDetails({
+      email: lead.email,
+      gstStatus: convertLeadDto.gstStatus ?? lead.gstStatus,
+      gstin: (lead as { gstin?: string }).gstin,
+      address: lead.address,
+      city: lead.city,
+      state: lead.state,
+      pincode: lead.pincode,
+      salesAmount: convertLeadDto.saleAmount,
+      amountPaid: paid,
+      conversionProductPlan: convertLeadDto.conversionProductPlan,
+      marketplacePlatforms: convertLeadDto.marketplacePlatforms,
+      platformScope: (lead as { platformScope?: string }).platformScope,
+    });
 
     // Create sale
     const sale = await this.saleModel.create({

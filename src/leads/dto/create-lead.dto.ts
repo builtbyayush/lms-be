@@ -12,21 +12,37 @@ import {
   Min,
   Max,
   ValidateIf,
+  IsArray,
+  ArrayMinSize,
 } from "class-validator";
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
+import {
+  CONVERSION_PRODUCT_PLANS,
+  MARKETPLACE_PLATFORMS,
+  PLATFORM_SCOPES,
+} from "../../common/conversion-options";
 
 export class CreateLeadDto {
-  @ApiPropertyOptional({ example: "Jane Doe", description: "Full name of the lead" })
+  @ApiPropertyOptional({
+    example: "Jane Doe",
+    description: "Full name of the lead",
+  })
   @IsString()
   @IsOptional()
   name?: string;
 
-  @ApiProperty({ example: "+919876543210", description: "Mobile phone number (required)" })
+  @ApiProperty({
+    example: "+919876543210",
+    description: "Mobile phone number (required)",
+  })
   @IsMobilePhone()
   @IsNotEmpty()
   mobile: string;
 
-  @ApiPropertyOptional({ example: "Karnataka", description: "State of the lead" })
+  @ApiPropertyOptional({
+    example: "Karnataka",
+    description: "State of the lead",
+  })
   @IsString()
   @IsOptional()
   state?: string;
@@ -85,7 +101,8 @@ export class CreateLeadDto {
 
   @ApiPropertyOptional({
     example: 4,
-    description: "Rating from 1 to 5 (required unless callStatus is WRONG_NUMBER)",
+    description:
+      "Rating from 1 to 5 (required unless callStatus is WRONG_NUMBER)",
     minimum: 1,
     maximum: 5,
   })
@@ -154,4 +171,41 @@ export class CreateLeadDto {
   @IsBoolean()
   @IsOptional()
   paymentInfoShared?: boolean;
+
+  @ApiPropertyOptional({ example: 200 })
+  @IsNumber()
+  @Min(0)
+  @IsOptional()
+  amountPaid?: number | null;
+
+  @ApiPropertyOptional({ example: "STANDARD", enum: CONVERSION_PRODUCT_PLANS })
+  @IsEnum(CONVERSION_PRODUCT_PLANS)
+  @IsOptional()
+  conversionProductPlan?: (typeof CONVERSION_PRODUCT_PLANS)[number];
+
+  @ApiPropertyOptional({
+    example: ["amazon"],
+    enum: MARKETPLACE_PLATFORMS,
+    isArray: true,
+  })
+  @IsArray()
+  @IsEnum(MARKETPLACE_PLATFORMS, { each: true })
+  @ArrayMinSize(1)
+  @IsOptional()
+  marketplacePlatforms?: (typeof MARKETPLACE_PLATFORMS)[number][];
+
+  @ApiPropertyOptional({ example: "single", enum: PLATFORM_SCOPES })
+  @IsEnum(PLATFORM_SCOPES)
+  @IsOptional()
+  platformScope?: (typeof PLATFORM_SCOPES)[number];
+
+  @ApiPropertyOptional({ example: "29ABCDE1234F1Z5" })
+  @IsString()
+  @IsOptional()
+  gstin?: string;
+
+  @ApiPropertyOptional({ example: "Acme Traders" })
+  @IsString()
+  @IsOptional()
+  companyName?: string;
 }
